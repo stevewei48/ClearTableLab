@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -17,6 +17,11 @@ class Film {
  public Dictionary<int,List<Key>> tracks=new Dictionary<int,List<Key>>();
  public Dictionary<int,double> sunk=new Dictionary<int,double>();
  public int firstHit,cueRails;
+ // cueRails counts escapes before contact. Only a full cushion after
+ // contact is a position rail. Pocket facings do not count as a rail route.
+ public int positionRails;
+ public List<V> contactMarks;
+ public readonly int[] pocketCode=new int[16]; // 0 = still up, otherwise pocket index + 1
  public double hitTime;
  public bool railAfterHit;
  public double duration,flightTime,peak;
@@ -60,20 +65,20 @@ class Film {
 
 partial class Engine {
  // Pre-impact cue motion and target-ball motion use the same friction law as Travel.
- static double Straight(Film f,int id,V a,V b,double speed,double q,double time){
+ static double Straight(Film f,int id,V a,V b,double speed,double q,double time,bool timingOnly=false){
   V d=(b-a).unit();
   double length=(b-a).len();
   double acc=Math.Sign(q-speed)*Slide,dt=Math.Abs(q-speed)/(3.5*Slide);
   double slideLength=(speed+.5*acc*dt)*dt;
   if(length<=slideLength){
    dt=2*length/(speed+Math.Sqrt(Math.Max(0,speed*speed+2*acc*length)));
-   f.Segment(id,time,a,d*speed,d*acc,dt,b,d*q,d*(-2.5*acc));return time+dt;
+   if(!timingOnly)f.Segment(id,time,a,d*speed,d*acc,dt,b,d*q,d*(-2.5*acc));return time+dt;
   }
   V mid=a+d*slideLength;
-  f.Segment(id,time,a,d*speed,d*acc,dt,mid,d*q,d*(-2.5*acc));
+  if(!timingOnly)f.Segment(id,time,a,d*speed,d*acc,dt,mid,d*q,d*(-2.5*acc));
   speed+=acc*dt;time+=dt;length-=slideLength;
   dt=2*length/(speed+Math.Sqrt(Math.Max(0,speed*speed-2*Roll*length)));
-  f.Segment(id,time,mid,d*speed,d*(-Roll),dt,b,d*speed,d*(-Roll));
+  if(!timingOnly)f.Segment(id,time,mid,d*speed,d*(-Roll),dt,b,d*speed,d*(-Roll));
   return time+dt;
  }
  [ThreadStatic] static Film scratch;
@@ -182,8 +187,33 @@ partial class Engine {
   }
   positions[i]=left;positions[j]=right;
  }
- internal static Film FreeRoll(Dictionary<int,V> rack,V direction,double speed0,double spin,double side,bool hard,Rotation[] previousPose){
-  var f=new Film(rack,direction,previousPose);
+ // Before a normal stroke's first collision only the cue is moving.
+ // Solve the closest contact on its ray, including intervening balls.
+ // A discrete overlap would change the cut as a function of frame phase.
+ static void FirstContact(Film f,V[] p,V[] v,V[] q,bool[] gone,double speed,double spin,ref double english,bool endOnly){
+  V u=f.direction;
+  double distance=Sweep(p[0],u,W+H).distance;
+  int id=0;
+  for(int i=1;i<16;i++)if(!gone[i]){
+   V delta=p[i]-p[0];double along=delta.dot(u);
+   double disc=D*D-delta.dot(delta)+along*along;
+   if(along<=0||disc<=1e-8)continue;
+   double at=Math.Max(0,along-Math.Sqrt(disc));
+   if(at<distance){distance=at;id=i;}
+  }
+  if(id==0||distance<.0001)return;
+  double rotation,hit=Travel(speed,spin,distance,out rotation);
+  if(hit<=1)return;
+  V contact=p[0]+u*distance,n=(p[id]-contact).unit();
+  V impulse=n*(Transfer*hit*u.dot(n));
+  f.hitTime=Straight(f,0,p[0],contact,speed,spin,0,endOnly);
+  f.firstHit=id;f.Sound(f.hitTime,1,impulse.len());
+  if(!endOnly)f.Add(id,f.hitTime,p[id]);
+  p[0]=contact;v[0]=u*hit-impulse;v[id]=impulse;q[0]=u*rotation;
+  english*=Math.Exp(-distance/2800);
+ }
+ internal static Film FreeRoll(Dictionary<int,V> rack,V direction,double speed0,double spin,double side,bool hard,Rotation[] previousPose,bool endOnly=false,bool precise=false){
+  var f=new Film(rack,direction,previousPose,endOnly);
   V[] p=new V[16],v=new V[16],q=new V[16];
   bool[] gone=new bool[16];
   for(int i=0;i<16;i++)gone[i]=!rack.TryGetValue(i,out p[i]);
@@ -192,10 +222,12 @@ partial class Engine {
   int hz=hard?2400:1200;
   double dt=1.0/hz;
   f.Sound(0,0,v[0].len());
+  if(precise&&!hard)FirstContact(f,p,v,q,gone,speed0,spin*.38*speed0,ref english,endOnly);
+  double offset=f.hitTime;
   bool packed=hard;
   for(int tick=1;tick<=hz*60;tick++){
    if((tick&255)==0)breakToken.ThrowIfCancellationRequested();
-   double time=tick*dt;
+   double time=offset+tick*dt;
    int head=0;
    if(packed&&!gone[0]){
     double reach=D+v[0].len()*dt;
@@ -219,7 +251,7 @@ partial class Engine {
     continue;
    }
    for(int i=0;i<16;i++){
-    if(gone[i])continue;
+    if(gone[i]||(endOnly&&v[i].dot(v[i])==0&&q[i].dot(q[i])==0))continue;
     V previous=p[i],oldQ=q[i]; V slip=v[i]-q[i];double speed=v[i].len();
     double t=Math.Min(dt,slip.len()/(3.5*Slide));
     V dv=slip.unit()*(-Slide*t);
@@ -236,16 +268,31 @@ partial class Engine {
      var wall=Sweep(previous,move.unit(),length);
      if(wall.distance<length){
       p[i]=previous+move.unit()*wall.distance;
-      if(wall.hole>=0){f.Sound(time,3,v[i].len());gone[i]=true;f.sunk[i]=time;f.Add(i,time,p[i]);continue;}
+      if(wall.hole>=0){f.Sound(time,3,v[i].len());gone[i]=true;f.sunk[i]=time;f.pocketCode[i]=wall.hole+1;f.Add(i,time,p[i]);continue;}
       V n=wall.normal;
       if(v[i].dot(n)<0){
        if(f.firstHit!=0)f.railAfterHit=true;else if(i==0)f.cueRails++;
+       if(i==0&&f.firstHit!=0&&!wall.jaw){
+        f.positionRails++;
+        if(!endOnly&&precise){
+         if(f.contactMarks==null)f.contactMarks=new List<V>();
+         f.contactMarks.Add(p[0]);
+         f.Add(0,time,p[0],rotationStep[0]);rotationStep[0]=new V();
+        }
+       }
        f.Sound(time,2,-v[i].dot(n));
-       double incoming=v[i].len();
-       v[i]=v[i]*.94-n*(1.71*v[i].dot(n));q[i]=q[i]*.62;
-       if(i==0&&english!=0){
-        v[i]=v[i]-new V(-n.y,n.x)*(english*Math.Min(incoming,850)*.27);
-        english*=.45;
+       if(precise&&!hard){
+        // Match the planner's normal shots and one-cushion bank model.
+        v[i]=CushionVelocity(v[i],n,i==0?english:0);
+        q[i]=i==0?q[i]*.62:v[i];
+        if(i==0)english*=.45;
+       }else{
+        double incoming=v[i].len();
+        v[i]=v[i]*.94-n*(1.71*v[i].dot(n));q[i]=q[i]*.62;
+        if(i==0&&english!=0){
+         v[i]=v[i]-new V(-n.y,n.x)*(english*Math.Min(incoming,850)*.27);
+         english*=.45;
+        }
        }
        p[i]=p[i]+n*.0001;
       }
@@ -284,9 +331,11 @@ partial class Engine {
    }
    if(eventFrame||tick%(hz/120)==0){
     bool moving=false;
-    for(int i=0;i<16;i++)if(!gone[i]){
-     f.Add(i,time,frame[i],rotationStep[i]);rotationStep[i]=new V();if(v[i].len()>1||q[i].len()>1)moving=true;
-    }
+    for(int i=0;i<16;i++)if(!gone[i]&&(v[i].len()>1||q[i].len()>1)){moving=true;break;}
+    if(!endOnly||!moving||tick==hz*60)
+     for(int i=0;i<16;i++)if(!gone[i]){
+      f.Add(i,time,frame[i],rotationStep[i]);rotationStep[i]=new V();
+     }
     if(!moving)break;
    }
   }

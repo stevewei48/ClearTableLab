@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Linq;
 using System.Drawing;
 using System.Windows.Forms;
@@ -23,6 +23,7 @@ partial class Desk {
  void InstallPlayer(){
   ticker.Tick+=(sender,e)=>{
    double dt=watch.Elapsed.TotalSeconds;watch.Restart();
+   if(lab!=null){TickLab(dt);return;}
    if(movie==null||paused)return;
    if(drill&&settled)return;
    if(duel!=null){DuelTick(dt);Invalidate();return;}
@@ -31,6 +32,7 @@ partial class Desk {
    Invalidate();
   };
   Disposed+=(sender,e)=>{
+   CancelLab();
    if(reviewing!=null)reviewing.cancel.Cancel();
    if(retained!=null)retained.cancel.Cancel();
    StopDuel();Quiet();CancelFollow();ticker.Dispose();

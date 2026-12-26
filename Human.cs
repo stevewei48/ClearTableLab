@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
@@ -168,6 +168,7 @@ partial class Desk {
   if(moveWhite)T("请点选母球位置",1066,687,17,blue,true,true);
   else Btn(opening?"开球":"出杆",946,661,241,Strike,true,51);
   T(moveWhite?(opening?"选择开球位置":"自由球 · 点选母球位置"):opening?"轮到你开球":"轮到你了",38,657,22,ink,true);
+  if(!opening&&!moveWhite)Word("走位对比",221,659,125,ManualLab);
   if(opening||duel.hand)Word(moveWhite?"重新选点":"摆放母球",377,659,106,()=>{moveWhite=true;aimWarning="";CancelPreview();});
   if(opening)Word(duel.eight?"恢复开球":"恢复控 1 走 2",490,659,120,PrepareHuman);
   Word(showPath?"母球预览 开":"母球预览 关",610,659,128,()=>{showPath=!showPath;RefreshPreview();});

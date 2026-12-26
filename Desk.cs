@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Drawing;
@@ -257,7 +257,7 @@ partial class Desk:Form {
   string col=new[]{"F7F5EB","F4BB27","245BB8","E8423C","813EAF","F47F23","168660","983641","10151B"}[i>8?i-8:i];
   Dot(new PointF(p.X+.5f,p.Y+1.25f),r+.5f,p.X>905||p.Y>620?"D2D3D8":"103D34");Dot(p,r,i>8?"F7F5EB":col);
   if(i>8){
-   var state=g.Save();using(var a=new GraphicsPath()){a.AddEllipse(p.X-r,p.Y-r,2*r,2*r);g.SetClip(a);using(var brush=new SolidBrush(C(col)))g.FillRectangle(brush,p.X-r,p.Y-r*.55f,2*r,1.1f*r);}g.Restore(state);
+   var state=g.Save();using(var a=new GraphicsPath()){a.AddEllipse(p.X-r,p.Y-r,2*r,2*r);g.SetClip(a,CombineMode.Intersect);using(var brush=new SolidBrush(C(col)))g.FillRectangle(brush,p.X-r,p.Y-r*.55f,2*r,1.1f*r);}g.Restore(state);
   }
   if(i>0){Dot(p,r*.6f,"FFFDF3");T(i.ToString(),p.X,p.Y,r*(i>9?.78f:.96f),ink,true,true);}
  }
@@ -345,6 +345,7 @@ partial class Desk:Form {
   if(width<=0||height<=0)return; g=canvas;buttons.Clear();g.Clear(C(bg));g.SmoothingMode=SmoothingMode.AntiAlias;
   scale=Math.Min(width/1240f,height/780f);ox=(width-1240*scale)/2;oy=(height-780*scale)/2;
   g.TextRenderingHint=System.Drawing.Text.TextRenderingHint.AntiAliasGridFit; g.TranslateTransform(ox,oy);g.ScaleTransform(scale,scale);
+  if(lab!=null){DrawLab();return;}
   if(study){DrawStudy();return;}
   if(lobby){DrawLobby();return;}
   if(aiming){DrawAim();return;}
@@ -413,6 +414,13 @@ partial class Desk:Form {
  bool Valid(int id,V v){return Engine.OnCloth(v)&&balls.All(b=>b.Key==id||(b.Value-v).len()>=2*Engine.R);}
  protected override void OnMouseDown(MouseEventArgs e){
   var p=Local(e);
+  if(lab!=null){
+   if(e.Button==MouseButtons.Left){
+    foreach(var b in buttons)if(b.Item1.Contains(p)){b.Item2();if(!IsDisposed)Refresh();return;}
+    LabDown(p);
+   }
+   return;
+  }
   if(study||lobby||aiming){
    if(e.Button==MouseButtons.Left){
     foreach(var b in buttons)if(b.Item1.Contains(p)){b.Item2();Refresh();return;}
@@ -445,6 +453,7 @@ partial class Desk:Form {
   
  }
  protected override void OnMouseMove(MouseEventArgs e){
+  if(lab!=null){LabHover(Local(e));return;}
   if(aiming&&aimDrag!=0){MoveAim(Local(e));return;}
   if(adjust!=Adjust.None){AdjustAt(Local(e));return;}
   var control=Target(Local(e));
@@ -455,18 +464,20 @@ partial class Desk:Form {
   if(drag>=0&&e.Button==MouseButtons.Left&&Valid(drag,v)){balls[drag]=v;Invalidate();}
  }
  protected override void OnMouseUp(MouseEventArgs e){
+  if(lab!=null){if(labDrag!=0)LabMove(Local(e));labDrag=0;Capture=false;return;}
   if(aiming&&aimDrag!=0)MoveAim(Local(e));aimDrag=0;
   if(adjust!=Adjust.None)AdjustAt(Local(e));
   adjust=Adjust.None;drag=-1;placing=false;Capture=false;
  }
  protected override void OnMouseCaptureChanged(EventArgs e){
-  if(!Capture){aimDrag=0;adjust=Adjust.None;drag=-1;placing=false;}
+  if(!Capture){labDrag=0;aimDrag=0;adjust=Adjust.None;drag=-1;placing=false;}
   base.OnMouseCaptureChanged(e);
  }
  protected override void OnMouseLeave(EventArgs e){
   base.OnMouseLeave(e);hover=new PointF(-100,-100);Invalidate();
  }
  protected override bool ProcessCmdKey(ref Message msg,Keys key){
+  if(lab!=null)return LabKey(key)||base.ProcessCmdKey(ref msg,key);
   if((study||drill)&&key==Keys.Escape){Close();return true;}
   if(study)return base.ProcessCmdKey(ref msg,key);
   if(lobby){if(key==Keys.Escape){lobby=false;Invalidate();return true;}return base.ProcessCmdKey(ref msg,key);}
@@ -494,6 +505,8 @@ partial class Desk:Form {
  }
  [STAThread] static void Main(string[] args){
   Application.EnableVisualStyles();
+   if(args.Length>0&&args[0]=="--test")
+    Engine.modelDir=System.IO.Path.Combine(System.IO.Path.GetTempPath(),"ClearTableLab-test-"+Guid.NewGuid().ToString("N"));
   using(var d=new Desk(args.Length==0||args[0]!="--test")){
    if(args.Length>0&&args[0]=="--test"){try{
     using(var bmp=new Bitmap(1240,780))using(var graphics=Graphics.FromImage(bmp)){d.Draw(graphics,1240,780);bmp.Save("preview.png");}
@@ -688,7 +701,7 @@ partial class Desk:Form {
       var pos=mouse((int)Math.Round(x*d.scale+d.ox),(int)Math.Round(y*d.scale+d.oy));
       d.OnMouseDown(pos);d.OnMouseUp(pos);render();
      };
-     render();click(862,41);if(!d.more)throw new Exception("more");
+     render();click(902,41);if(!d.more)throw new Exception("more");
      click(450,380);if(d.more)throw new Exception("close menu");
      d.balls=blocked;d.Analyze();render();
      if(d.plans[0].shots.Count!=0)throw new Exception("blocked");

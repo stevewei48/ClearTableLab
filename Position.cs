@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -58,7 +58,10 @@ partial class Engine {
   double cut=u.dot(n),length=(g-cue).len();
   if(cut<CutLimit||length<5||!Clear(b,id,cue,g)||!Clear(b,id,obj,e.aim))return 0;
   double miss=AimSigma(length)*(e.aim-obj).len()/(D*cut*Math.Max(.1,e.margin));
-  return 1/(1+.47*miss*miss);
+  V ideal=(g-node.line.balls[0]).unit();
+  double transverse=Math.Abs(ideal.x*u.y-ideal.y*u.x);
+  double angleLoss=Math.Min(1,Math.Max(0,Math.Sqrt(.5)-cut)*3);
+  return (1-.13*Math.Min(1,transverse*3.5)-.18*angleLoss)/(1+.47*miss*miss);
  }
  static void Probe(Leave node,int depth){
   var shot=node.line.shots[depth];

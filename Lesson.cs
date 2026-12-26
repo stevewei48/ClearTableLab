@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
@@ -11,7 +11,7 @@ class Lesson {
  public string id,note;
  public V cue,dir,tip;
  public int power;
- public bool eight,wrong;
+ public bool eight,wrong,classic;
  public int[] marks=new int[6];
  public static string Folder {get{return Path.Combine(Engine.modelDir,"Lessons");}}
  public string FileName {get{return Path.Combine(Folder,id+".shot");}}
@@ -51,7 +51,7 @@ class Lesson {
   Directory.CreateDirectory(Folder);
   id=DateTime.UtcNow.ToString("yyyyMMddHHmmssfffffff")+"-"+Guid.NewGuid().ToString("N");
   using(var w=new BinaryWriter(File.Create(FileName+".tmp"))){
-   w.Write(1);w.Write(eight);w.Write(wrong);w.Write(note);w.Write(power);
+   w.Write(classic?1:2);w.Write(eight);w.Write(wrong);w.Write(note);w.Write(power);
    foreach(var v in new[]{cue,dir,tip}){w.Write(v.x);w.Write(v.y);}
    foreach(int i in marks)w.Write(i);
    w.Write(data.Length);w.Write(data);
@@ -59,7 +59,9 @@ class Lesson {
   File.Move(FileName+".tmp",FileName);
  }
  void Header(BinaryReader r){
-  if(r.ReadInt32()!=1)throw new InvalidDataException();
+  int version=r.ReadInt32();
+  if(version!=1&&version!=2)throw new InvalidDataException();
+  classic=version==1;
   eight=r.ReadBoolean();wrong=r.ReadBoolean();note=r.ReadString();power=r.ReadInt32();
   cue=new V(r.ReadDouble(),r.ReadDouble());dir=new V(r.ReadDouble(),r.ReadDouble());tip=new V(r.ReadDouble(),r.ReadDouble());
   if(!Engine.OnCloth(cue)||power<1||power>100||note.Split('|').Length!=3||!(Math.Abs(dir.len()-1)<.001)||!(tip.len()<3))throw new InvalidDataException();

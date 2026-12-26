@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Drawing;
 using System.Collections.Generic;
 using System.Drawing.Drawing2D;
@@ -86,9 +86,9 @@ partial class Desk {
  }
  void MoreMenu(){
   buttons.Clear();
-  Card(659,69,229,552,17);
-  string[] labels={"打开球形…","保存球形…","载入示例","首杆翻袋","首杆 K 球","首杆传球","首杆借下","首杆跳球","分离角练习","加塞练习","清空球桌","自主训练…","精彩回放…"};
-  Action[] f={LoadLayout,SaveLayout,Demo,()=>Search(false,true),()=>Search(true),()=>Search(false,false,Kind.Combo),()=>Search(false,false,Kind.Kiss),()=>Search(false,false,Kind.Jump),AngleDemo,RailDemo,()=>{balls.Clear();ResetPlan();},OpenTraining,OpenHighlights};
+  Card(659,69,229,591,17);
+  string[] labels={"打开球形…","保存球形…","载入示例","首杆翻袋","首杆 K 球","首杆传球","首杆借下","首杆跳球","分离角练习","加塞练习","清空球桌","自主训练…","精彩回放…","走位对比 · 吃一库"};
+  Action[] f={LoadLayout,SaveLayout,Demo,()=>Search(false,true),()=>Search(true),()=>Search(false,false,Kind.Combo),()=>Search(false,false,Kind.Kiss),()=>Search(false,false,Kind.Jump),AngleDemo,RailDemo,()=>{balls.Clear();ResetPlan();},OpenTraining,OpenHighlights,DemoLab};
   int y=79;
   for(int i=0;i<labels.Length;i++){
    if(i==3||i==8||i==10){Divider(675,y+3,197);y+=7;}
@@ -206,6 +206,7 @@ partial class Desk {
    g.DrawLine(pen,786,678.5f,793,678.5f);if(!detail)g.DrawLine(pen,789.5f,675,789.5f,682);
   }
   T(detail?"关闭放大":"放大袋口",806,681,15,detail?blue:ink);Hit(776,660,112,42,()=>detail=!detail);
+  if(!s.Special&&s.live==null)Word("走位对比",765,730,130,()=>RouteLab(route,s));
  }
  void Sidebar(Route route,Shot s){
   Card(923,112,287,627);

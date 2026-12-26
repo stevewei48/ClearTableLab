@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Drawing;
 using System.Linq;
 using System.Collections.Generic;
@@ -13,7 +13,7 @@ partial class Desk {
    };
    foreach(var kind in new[]{Kind.Combo,Kind.Kiss,Kind.Jump}){
     ResetPlan();balls=new Dictionary<int,V>{{0,new V(750,400)},{8,new V(800,900)}};
-    draw();click(862,41);
+    draw();click(902,41);
     if(kind==Kind.Combo)bitmap.Save("menu.png");
     click(701,300+39*((int)kind-1));
     if(technique!=kind||plans[0].shots.Count>0)throw new Exception("technique restriction");

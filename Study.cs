@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Drawing;
@@ -7,7 +7,7 @@ using System.Threading.Tasks;
 using System.Windows.Forms;
 
 partial class Desk {
- bool study,drill;
+ bool study,drill,canCompare;
  List<Lesson> library,selected;
  HashSet<string> matchIds=new HashSet<string>();
  Lesson current,rewind;
@@ -89,9 +89,9 @@ partial class Desk {
   var item=current=selected[index];
   var job=analysisJob=new CancellationTokenSource();var token=job.Token;
   try{
-   var d=item.Restore();
+   var d=item.Restore();canCompare=d.stroke>0;
    setup=item.Layout(d);
-   mine=new DuelStroke{action="你的原杆",power=item.power,film=SimulateCue(setup,item.dir,item.power,item.tip,d.stroke==0)};
+   mine=new DuelStroke{action="你的原杆",power=item.power,film=SimulateCue(setup,item.dir,item.power,item.tip,d.stroke==0,item.classic)};
    Invalidate();
    myLeave=NextCut(item,mine);
    string report="";
@@ -123,7 +123,7 @@ partial class Desk {
  }
  void DrillHeader(){
   T("独立重练",35,41,23,ink,true);T("不改变比赛存档和个人统计",200,42,15,muted);
-  Word("恢复原杆",904,41,112,()=>RestoreTurn(current));Word("返回复盘",1090,41,113,Close);Divider(30,82,1180);
+  Word("恢复原杆",904,41,112,()=>RestoreTurn(current));Word(fromLab?"返回对比":"返回复盘",1090,41,113,Close);Divider(30,82,1180);
  }
  void FinishDrill(){
   ticker.Stop();drillNote=duel.notes.Last();Invalidate();
@@ -135,7 +135,7 @@ partial class Desk {
    T(fields[0],1066,227,17,green,true,true);
    Wrap(fields[2],950,270,232,245);
    Btn("再练一杆",948,558,236,()=>RestoreTurn(current),true,45);
-   Btn("返回复盘",948,625,236,Close,false,45);
+   Btn(fromLab?"返回对比":"返回复盘",948,625,236,Close,false,45);
   }else Btn("跳过动画",948,625,236,SkipStroke,true,45);
   T("原杆 · "+current.note.Split('|')[0],38,665,19,muted,true);
   if(settled)T("本次 · "+drillNote.Split('|')[0],38,718,19,green,true);
@@ -193,6 +193,7 @@ partial class Desk {
   }
   T(parts[1],38,640,16,ink,true);
   T("青色为原杆，金色为 AI。实线表示母球，虚线表示首碰球。",38,680,14,muted);
+  if(mine!=null&&canCompare)Word("走位对比",740,676,142,HistoryLab);
   Segments(38,711,310,new[]{"对比","仅原杆","仅 AI"},overlay,i=>overlay=i,38);
   if(position+1<selected.Count)Btn("上一杆",496,711,104,()=>ChooseLesson(position+1));
   T((selected.Count-position)+" / "+selected.Count,685,730,16,ink,true,true);

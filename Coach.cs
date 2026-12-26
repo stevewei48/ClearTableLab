@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Linq;
 using System.Drawing;
 using System.Collections.Generic;
@@ -8,7 +8,7 @@ using System.Windows.Forms;
 
 partial class Engine {
  // Compare visible direct shots with the same pocket mouths and ball clearance as the planner.
- internal static List<Tuple<int,int,double>> DirectLooks(Dictionary<int,V> b,int[] targets){
+ internal static List<Tuple<int,int,double>> DirectLooks(Dictionary<int,V> b,int[] targets,double minCos=.38){
   var list=new List<Tuple<int,int,double>>();
   foreach(int id in targets){
    if(!b.ContainsKey(id)||!b.ContainsKey(0))continue;
@@ -18,7 +18,7 @@ partial class Engine {
     if(e==null||!Clear(b,id,obj,e.aim))continue;
     var n=(e.aim-obj).unit();var g=obj-n*D;var u=g-b[0];
     double cos=u.unit().dot(n);
-    if(cos<.38||!OnCloth(g)||!Clear(b,id,b[0],g)||Sweep(b[0],u.unit(),u.len()).distance<u.len()-.01)continue;
+    if(cos<minCos||!OnCloth(g)||!Clear(b,id,b[0],g)||Sweep(b[0],u.unit(),u.len()).distance<u.len()-.01)continue;
     double cost=(1-cos)*3+u.len()/2500+(obj-e.aim).len()/1800;
     list.Add(Tuple.Create(id,h,cost));
    }
@@ -31,9 +31,9 @@ partial class Desk {
  bool showPath=true;
  Film previewFilm;
  CancellationTokenSource pendingCue;
- static Film SimulateCue(Dictionary<int,V> b,V dir,int power,V tip,bool start){
+ static Film SimulateCue(Dictionary<int,V> b,V dir,int power,V tip,bool start,bool classic=false){
   double speed=start?Engine.BreakSpeed(power,true):Engine.Launch(power);
-  return Engine.FreeRoll(b,dir,speed,tip.y*(start?1:.60/.38),tip.x,start,null);
+  return Engine.FreeRoll(b,dir,speed,tip.y*(start?1:.60/.38),tip.x,start,null,false,!classic);
  }
  void CancelPreview(){
   zone=null;previewFilm=null;

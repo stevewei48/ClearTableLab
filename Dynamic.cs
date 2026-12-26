@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Linq;
 using System.Threading;
 using System.Collections.Generic;
@@ -12,9 +12,27 @@ partial class Engine {
  }
  class Move {
   public Shot shot; public double cost;public double[] x;
+  public Approach approach;
+ }
+ // Measure how much the angle into the next ball changes. A long
+ // slide along its line is usually less harmful than crossing the line.
+ struct Approach {
+  public int id,hole;
+  public V axis;
+  public bool easy;
+  public double Drift(Approach sample){
+   if(sample.id==0)return 1;
+   if(id!=sample.id||hole!=sample.hole)return sample.easy?.15:.55;
+   double transverse=Math.Abs(axis.x*sample.axis.y-axis.y*sample.axis.x);
+   return Math.Min(1,transverse*3.5);
+  }
  }
  // Count distinct reachable balls, not six pockets of one insurance ball.
  static double Lanes(Dictionary<int,V> b,bool group,Dictionary<Tuple<V,int>,Entry> cache,out int count,int required=0){
+  Approach unused;return Lanes(b,group,cache,out count,out unused,required);
+ }
+ static double Lanes(Dictionary<int,V> b,bool group,Dictionary<Tuple<V,int>,Entry> cache,out int count,out Approach next,int required=0){
+  next=new Approach();
   count=0;double best=4;
   bool black=!b.Keys.Any(i=>i!=0&&i!=8&&(i>8)==group);
   foreach(int id in b.Keys){
@@ -31,7 +49,9 @@ partial class Engine {
     if(cut<CutLimit||!OnCloth(g)||!Clear(b,id,b[0],g)||!Clear(b,id,obj,e.aim))continue;
     double risk=AimSigma(u.len())*(e.aim-obj).len()/(D*cut*e.margin);
     if(risk>1.3)continue;
-    found=true;best=Math.Min(best,risk+1.6*(1-cut)+u.len()/5000);
+    found=true;double cost=risk+1.6*(1-cut)+u.len()/5000;
+    if(cut>=Math.Sqrt(.5))next.easy=true;
+    if(cost<best){best=cost;next.id=id;next.hole=h;next.axis=u.unit();}
    }
    if(found)count++;
   }
@@ -48,11 +68,16 @@ partial class Engine {
    if(risk>1.30)continue;
    V stop=s.path.Last();
    long key=(((s.ball*6+s.hole)*64+(int)(stop.x/60))*32+(int)(stop.y/60))*4+s.moved.Count;
-   if(!zones.Add(key))continue;
+   // A no-rail stroke and a one-rail stroke can finish at the same
+   // nominal point but occupy different parts of the table under error.
+   key=key*3+Math.Min(2,s.rails);
+   if(zones.Contains(key))continue;
    if(!s.Special&&!MovingClear(b,s))continue;
+   zones.Add(key);
    var after=After(b,s);
    int n=0;
-   double lane=left==0?0:Lanes(after,group,entries,out n);
+   var approach=new Approach();
+   double lane=left==0?0:Lanes(after,group,entries,out n,out approach);
    s.freed=s.Special?0:Freed(b,after,s,mask);
    int freed=s.freed>0?1:0;
    double reserve=s.Special?400:PocketSpeed(b[s.ball],s.entry,s.impact*s.normal.dot((s.ghost-b[0]).unit())*Transfer);
@@ -65,18 +90,31 @@ partial class Engine {
     double v=0;for(int j=0;j<x.Length;j++)v+=w[j]*x[j];
     cost-=Math.Max(-2,Math.Min(2,v*2));
    }
-   pool.Add(new Move{shot=s,cost=cost,x=x});
+   pool.Add(new Move{shot=s,cost=cost,x=x,approach=approach});
   }
   var top=pool.OrderBy(a=>a.cost).Take(9).ToList();
+  if(left>0&&top.Count>0){
+   var first=top[0].shot;
+   int rails=first.rails==0?1:0;
+   var other=pool.Where(a=>a.shot.ball==first.ball&&a.shot.hole==first.hole&&
+    a.shot.rails==rails&&a.cost<=top[0].cost+1.2).OrderBy(a=>a.cost).FirstOrDefault();
+   if(other!=null&&!top.Contains(other))top.Add(other);
+  }
   foreach(var a in top){
-   int pass=0;double next=0;
-   for(int i=0;i<6;i++){
-    var actual=Attempt(b,a.shot,errors[i,0]);
+   int pass=0;double next=0,drift=0;
+   int probes=left==0||a.shot.Special?6:8;
+   for(int i=0;i<probes;i++){
+    var error=i<6?errors[i,0]:new ErrorSample{power=i==6?-3:3};
+    var actual=Attempt(b,a.shot,error);
     if(actual==null)continue;
     pass++;
-    if(left>0){int n;next+=Lanes(After(b,actual),group,entries,out n)-.15*Math.Min(n,3);}
+    if(left>0){
+     int n;Approach sample;
+     next+=Lanes(After(b,actual),group,entries,out n,out sample)-.15*Math.Min(n,3);
+     drift+=a.approach.Drift(sample)*(n>1?.5:1)+(sample.easy?0:.65);
+    }
    }
-   a.cost+=(6-pass)*.57+next/6;
+   a.cost+=(3.42*(probes-pass)+next+.45*drift)/probes;
    if(explore!=null)a.cost+=explore.NextDouble()*.8;
   }
   if(branches!=null){

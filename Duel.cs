@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -210,7 +210,9 @@ partial class Engine {
    var err=Samples(seed)[0,0];
    double deviation=Spread(b,u,d.len(),shot)*err.aim/d.len();
    power=Math.Max(1,Math.Min(100,power+err.power));
-   film=FreeRoll(b,u+new V(-u.y,u.x)*deviation,Launch(power),(shot.spin+err.vertical)*.60/.38,shot.side+err.lateral,false,null);
+    var tip=new V(shot.side+err.lateral,shot.spin+err.vertical);
+    if(tip.len()>Math.Sqrt(8))tip=tip.unit()*Math.Sqrt(8);
+    film=FreeRoll(b,u+new V(-u.y,u.x)*deviation,Launch(power),tip.y*(.60/.38),tip.x,false,null,false,true);
   }
   return new DuelStroke{cueText=shot.Stroke+(Math.Abs(shot.side)<.01?"":shot.side<0?"左塞":"右塞"),escape=shot.style==Kind.Jump,merit=(shot.Bank||shot.Special?4:0)+shot.angle/25+(b[0]-shot.ghost).len()/850,action=shot.Description,power=power,film=film};
  }

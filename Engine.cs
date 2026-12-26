@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Linq;
 using System.Collections.Generic;
 
@@ -107,6 +107,10 @@ partial class Engine {
   if(v.len()<1)return double.NaN;
   return Math.Acos(Math.Max(-1,Math.Min(1,v.unit().dot(n))))*180/Math.PI;
  }
+ static V CushionVelocity(V vel,V inward,double english){
+  V tangent=new V(-inward.y,inward.x);
+  return inward*(-BankNormal*vel.dot(inward))+tangent*(BankTangent*vel.dot(tangent)-english*Math.Min(vel.len(),850)*.27);
+ }
  static bool Trace(Dictionary<int,V> balls,Shot s,int id,V a,V vel,V q,double english,Film film=null,double clock=0,int goal=-1){
   var path=new List<V>{a};
   if(goal>=0)s.objectPath=path;else if(id==0)s.path=path;else s.moved.Add(id,path);
@@ -169,8 +173,7 @@ partial class Engine {
    }else{
     V inward=wall.normal;
     if(film!=null)film.Sound(clock,2,Math.Abs(vel.dot(inward)));
-    V tangent=new V(-inward.y,inward.x);
-    vel=inward*(-.73*vel.dot(inward))+tangent*(.87*vel.dot(tangent)-english*Math.Min(vel.len(),850)*.27);
+    vel=CushionVelocity(vel,inward,english);
     q=q*.62;
     english*=.45;
     if(++s.rails>6)return false;
@@ -205,6 +208,7 @@ partial class Engine {
   double edge=Math.Min(Math.Min(end.x,W-end.x),Math.Min(end.y,H-end.y));
   s.cost=approach/1700+run/1500+angle*angle/1450+speed/3500+Math.Abs(spin)*.10+Math.Abs(side)*.085+s.rails*.26+Math.Max(0,150-edge)/260+s.moved.Count*.32;
   s.cost+=Math.Max(0,1-entry.margin/14)*(.85+target/2100)+Math.Max(0,run/1100-1)*angle/75;
+  s.cost+=CueDemand(approach,spin,side,power);
   if(entry.Bank)s.cost+=1.25+target/6000; return s;
  }
  static readonly int[] smallSides={-1,1},allSides={-1,1,-2,2};

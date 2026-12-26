@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Linq;
 using System.Collections.Generic;
 
@@ -58,9 +58,19 @@ partial class Engine {
  static double AimSigma(double distance){
   return AimScale*Math.Sqrt(.27*.27+Math.Pow(.00072*distance,2));
  }
+ // Extra execution demand for a long power draw or a tip very near
+ // the edge. A short stop or a gentle low hit has no such surcharge.
+ internal static double CueDemand(double distance,double spin,double side,int power){
+  double draw=Math.Max(0,-spin-.8);
+  double reach=Math.Min(1.6,Math.Max(0,distance-300)/750);
+  double pace=Math.Max(0,power-50)/50.0;
+  double edge=Math.Max(0,Math.Sqrt(spin*spin+side*side)-1.8);
+  return draw*(.19*reach+.18*pace)+.22*edge*edge;
+ }
  static double Spread(Dictionary<int,V> b,V dir,double length,Shot s){
   double sigma=AimSigma(length);
-  double load=1+.11*Math.Abs(s.side)+.045*Math.Abs(s.spin)+.005*Math.Max(0,s.power-55);
+  double load=1+.11*Math.Abs(s.side)+.045*Math.Abs(s.spin)+.005*Math.Max(0,s.power-55)
+   +CueDemand(length,s.spin,s.side,s.power);
   V rear=b[0]-dir*180;
   if(!Inside(rear)){
    load+=.18+.23*Math.Max(0,-s.spin);
